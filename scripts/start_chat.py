@@ -16,6 +16,7 @@ import psutil
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from minigpt import local_chat
+from scripts import install_mac
 from scripts.download_chat_model import MANIFEST, verify
 from scripts.setup_llama import TOOLS, VERSION
 
@@ -101,6 +102,12 @@ def start_or_reuse(stack, label, port, command, matches, ready, log_dir):
 
 
 def run():
+    if install_mac.healthy():
+        print(f"MiniGPT is already running. Open {install_mac.URL}", flush=True)
+        return
+    if sys.platform == "darwin" and install_mac.registered():
+        print(f"MiniGPT is restarting in the background. Open {install_mac.URL} shortly.", flush=True)
+        return
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     model = ROOT / "models" / manifest["filename"]
     binary = TOOLS / VERSION / "llama-server"

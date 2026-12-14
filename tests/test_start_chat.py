@@ -8,6 +8,18 @@ import pytest
 from scripts import start_chat as launcher
 
 
+@pytest.mark.parametrize("ready", [True, False])
+def test_launcher_leaves_installed_service_in_charge(monkeypatch, capsys, ready):
+    monkeypatch.setattr(launcher.sys, "platform", "darwin")
+    monkeypatch.setattr(launcher.install_mac, "healthy", lambda: ready)
+    monkeypatch.setattr(launcher.install_mac, "registered", lambda: True)
+    monkeypatch.setattr(launcher, "listener", lambda port: pytest.fail("Starting a second service"))
+    launcher.run()
+    message = capsys.readouterr().out
+    assert launcher.install_mac.URL in message
+    assert ("already running" if ready else "restarting") in message
+
+
 def test_streamlit_reuse_matches_checkout_and_backend_port(tmp_path):
     def process(cwd, port, args=None):
         return SimpleNamespace(

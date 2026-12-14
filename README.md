@@ -1,16 +1,57 @@
 # MiniGPT
 
-This project has two modes. **General chat** runs Qwen3-8B locally on Apple silicon and remembers recent turns. **MiniGPT playground** runs the small decoder trained in this repository and completes book passages.
+MiniGPT runs on this Mac. Double-click `~/Applications/MiniGPT.app` to open chat in Safari, even if another browser is your default. The [direct link](http://127.0.0.1:8501/) opens in the browser handling the link. You can close the browser, Terminal and Codex. The service stays available while you are signed in and the Mac is awake.
 
-## Open local general chat
+## Chat and model choices
 
-From the configured checkout, run the launcher and open its local address.
+| Choose in the composer | What runs locally |
+| --- | --- |
+| Gemma 4 | Default general chat. Uses the existing `gemma4:latest` model through Ollama. |
+| Qwen3 8B | Independent general chat with a verified 5.03 GB quantized model and llama.cpp on Metal. [Weights and licence](docs/LOCAL_CHAT.md#model-provenance) |
+| MiniGPT | The small PyTorch model trained here. It continues a passage and often produces incoherent text. |
+
+The new interface uses HTML, CSS and JavaScript served by Python on the loopback address. It streams answers and supports model switching, stop, retry, copy, search and deleting individual chats. The browser stores conversations locally in its site data. Use the same browser profile and address to see them again. Clearing site data or using a private window can discard them. Avoid entering secrets. The model has no file, search or shell tools.
+
+For general chat, MiniGPT supplies up to 12 recent completed exchanges plus your new prompt. The models have an 8,192-token context budget with up to 1,024 tokens for a reply. Earlier messages may fall outside that budget. Both models can give wrong answers. Model weights load on demand and are set to unload after about two minutes idle, so the first message after a break may take longer.
+
+## Automatic startup and recovery
+
+The installed service starts in the background **when you sign in after a restart**. It does not open a browser at login. macOS supervises it with the per-user LaunchAgent `local.minigpt.assistant`. Repeated crashes can delay restarts. If a reply is interrupted, use **Retry reply** when the connection returns. The app avoids resending a partial answer automatically.
+
+If Ollama is closed, MiniGPT can start a private local Ollama process. If Gemma fails before sending text, the app can switch to local Qwen3 and displays a notice. The Qwen runtime and educational checkpoint are copied into `~/Library/Application Support/MiniGPT` at installation when available. Moving the source directory afterwards leaves the service intact. Gemma still uses the Mac's Ollama installation and model library.
+
+To check the installed service from the project directory, run
 
 ```sh
-.venv/bin/python scripts/start_chat.py
+.venv/bin/python scripts/install_mac.py status
 ```
 
-General chat uses the publisher’s quantized instruction weights and the native llama.cpp Metal runtime. It requires a one-time download on a fresh Mac. [Setup, model provenance and local verification](docs/LOCAL_CHAT.md)
+To repair just the Safari shortcut, run `.venv/bin/python scripts/install_mac.py shortcut`. This leaves the running service and your chat history alone.
+
+If it stays offline, check that the background item is allowed in macOS System Settings under **General → Login Items & Extensions**. Check that port 8501 is free of other applications. To reinstall or upgrade, run `.venv/bin/python scripts/install_mac.py install`. To stop the service and remove automatic startup and the app shortcut, use `.venv/bin/python scripts/install_mac.py uninstall`. This keeps the local runtime, models and browser history.
+
+### Install on another Apple silicon Mac
+
+First follow the [Python setup](#reproduce-from-a-fresh-checkout) below. Complete the training steps before installing if you want the text playground. For general chat, prepare Gemma, Qwen or both. Only run the download commands for models you want. The installer uses `uv` and may need internet access during setup.
+
+```sh
+# Gemma needs an existing Ollama installation. Skip if already downloaded.
+ollama pull gemma4
+
+# Independent Qwen backup
+.venv/bin/python scripts/setup_llama.py
+.venv/bin/python scripts/download_chat_model.py
+
+# Register the per-user service and check it
+.venv/bin/python scripts/install_mac.py install
+.venv/bin/python scripts/install_mac.py status
+```
+
+For a temporary development session, use `.venv/bin/python scripts/serve.py --port 8502` and open [the development server](http://127.0.0.1:8502/). Stop it with Control-C. The older [Streamlit launcher](docs/LOCAL_CHAT.md) recognises the running service on port 8501 and prints its address.
+
+### What was verified locally
+
+The M4 Pro rebuild passed 88 automated tests. After a forced service exit with Qwen loaded, macOS started a new process and the health endpoint responded in 0.20 seconds in that run. The previous Qwen worker exited. Qwen then answered 6 × 9 with 54 and Gemma answered 37 + 28 with 65. A separate browser test confirmed that a follow-up recalled a detail after reloading. The login configuration was unloaded and loaded again without rebooting the Mac. These checks measure individual recoveries. Model loading and answer generation take additional time.
 
 ## The from-scratch model
 
@@ -20,12 +61,12 @@ The recorded run reached **6.94 test perplexity per byte** in **600 updates** on
 
 ## Use the trained model on this Mac
 
-The local checkout includes a trained checkpoint in `runs/alice/last.pt`. From this directory:
+The local checkout includes a trained checkpoint in `runs/alice/last.pt`. In the new app, choose **MiniGPT · Text playground** in the composer. For command-line generation or the original Streamlit interface, run
 
 ```sh
 source .venv/bin/activate
 python -m minigpt.generate --prompt "Alice " --tokens 120 --temperature 0.8 --top-k 20 --seed 42
-streamlit run app.py --server.address 127.0.0.1 --browser.gatherUsageStats false
+streamlit run app.py --server.address 127.0.0.1 --server.port 8502 --browser.gatherUsageStats false
 ```
 
 Open the local address Streamlit prints and select **MiniGPT playground** in the sidebar. The playground remembers submitted passages for display. Each prompt starts a fresh continuation with the most recent 128 bytes as context. The app runs inference on CPU. Set `MINIGPT_CHECKPOINT` to point it at another local run.
@@ -74,12 +115,12 @@ source .venv/bin/activate
    ```sh
    python -m minigpt.evaluate --checkpoint runs/alice/last.pt
    python -m minigpt.generate --prompt "The Rabbit " --tokens 120 --seed 42
-   streamlit run app.py --server.address 127.0.0.1 --browser.gatherUsageStats false
+   streamlit run app.py --server.address 127.0.0.1 --server.port 8502 --browser.gatherUsageStats false
    ```
 
 A fresh clone recreates the weights through training. The repository tracks small measured reports in `results/`. Downloaded chapters, the local environment and binary checkpoints are Git-ignored. If resuming work in this checkout, use a fresh output name for a new experiment. `fit` protects existing checkpoints.
 
-A clean local clone passed all 27 tests after installing the locked environment and fetching all twelve chapters. The smoke check, fixed-batch test, short train/resume rehearsal, evaluation and generation commands also ran from that clone. On CPU, four uninterrupted updates matched the weights and final losses from two updates followed by two resumed updates.
+The original clean-clone checks covered the smoke test, fixed-batch test, short train/resume rehearsal, evaluation and generation. On CPU, four uninterrupted updates matched the weights and final losses from two updates followed by two resumed updates. The new MPS run reached 600 steps in 17.25 seconds including preflight and measured train, validation and test losses of 1.8868, 1.8923 and 1.9376. Timings in the committed reports below describe the original run.
 
 ## Control an experiment
 
@@ -121,8 +162,11 @@ The probe requires more than 512 MiB system memory available and a sampled Metal
 | [train.py](minigpt/train.py), [diagnostics.py](minigpt/diagnostics.py) | Budgets, logs, memory checks and the fixed-batch experiment |
 | [evaluate.py](minigpt/evaluate.py) | Full-split scores, frequency baseline and recorded sample settings |
 | [generation.py](minigpt/generation.py), [generate.py](minigpt/generate.py) | Temperature, top-k, context cropping and the text CLI |
-| [app.py](app.py), [tests/](tests/) | Streamlit interaction and executable checks of each component |
+| [serve.py](scripts/serve.py), [web/](minigpt/web/) | Local HTTP server, model selection, streaming and browser history |
+| [ollama_chat.py](minigpt/ollama_chat.py), [qwen_runtime.py](minigpt/qwen_runtime.py) | On-demand inference, model recovery and process ownership |
+| [install_mac.py](scripts/install_mac.py) | Isolated installation, launchd login job and rollback |
+| [app.py](app.py), [tests/](tests/) | Original Streamlit interface and executable checks |
 
 ## Project provenance
 
-Codex generated the initial implementation, tests and documentation for this independent learning project. The measured results come from executing that code on the local Mac. The public text provenance and rights are documented separately. The architectural ideas come from published Transformer research. All learned parameters in the recorded run started from random initialization.
+Codex generated the implementation, tests and documentation for this independent learning project, including the Mac rebuild. The measurements come from executing the code on the local Mac. The small educational decoder started with random weights. The chat models use existing weights from Google and Qwen. The Gemma installation tested here reported Ollama digest `c6eb396dbd5992bbe3f5cdb947e8bbc0ee413d7c17e2beaae69f5d569cf982eb`. The `latest` tag can change with a future pull. No model weights are distributed in this repository.

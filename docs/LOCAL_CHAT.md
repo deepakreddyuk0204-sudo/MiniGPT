@@ -1,4 +1,6 @@
-# Local general chat
+# Qwen3 provenance and the original Streamlit launcher
+
+For the current automatic startup, model selector and persistent browser history, see the [MiniGPT guide](../README.md#automatic-startup-and-recovery). The instructions below describe the original standalone Streamlit interface. When the installed version is active, `scripts/start_chat.py` prints its address and exits. The same verified Qwen weights are available in the new app.
 
 The **General chat** mode runs Qwen3-8B on your Mac using llama.cpp with Apple Metal. It streams answers, remembers recent turns and supports follow-up questions. The model can write, summarize, answer questions and explain code. It can also make factual and coding errors. The app gives it the conversation only. It has no web search, file access or code execution.
 
